@@ -1,7 +1,8 @@
 import { useRef } from 'react'
 import { Plane, Vector3 } from 'three'
-import { useStore, roomsBounds } from './store'
+import { useStore, roomBounds } from './store'
 import { getDef } from './catalog'
+import { nearestWallSnap } from './wallSnap'
 
 const GRID = 0.1 // snap de 10 cm al mover
 const snap = (v) => Math.round(v / GRID) * GRID
@@ -371,6 +372,19 @@ function Pieces({ type, color }) {
         </group>
       )
 
+    case 'ventana':
+      return (
+        <group>
+          <Bx p={[0, 0.55, 0]} s={[1.2, 1.1, 0.1]} c={dark} />
+          <Bx p={[0, 0.55, 0]} s={[0.04, 0.92, 0.11]} c={dark} />
+          <Bx p={[0, 0.55, 0]} s={[1.02, 0.04, 0.11]} c={dark} />
+          <mesh position={[0, 0.55, 0]}>
+            <boxGeometry args={[1.0, 0.9, 0.03]} />
+            <meshStandardMaterial color={'#bfe3ef'} transparent opacity={0.55} roughness={0.1} metalness={0.15} />
+          </mesh>
+        </group>
+      )
+
     default:
       return <Bx p={[0, 0.5, 0]} s={[1, 1, 1]} c={color} />
   }
@@ -381,11 +395,12 @@ export default function Furniture({ item }) {
   const selectedId = useStore((s) => s.selectedId)
   const update = useStore((s) => s.updateFurniture)
   const setOrbit = useStore((s) => s.setOrbit)
-  const rooms = useStore((s) => s.rooms)
+  const room = useStore((s) => s.room)
 
   const def = getDef(item.type)
   const [fw, fh, fd] = def.footprint
   const selected = selectedId === item.id
+  const isWallItem = item.type === 'puerta' || item.type === 'ventana'
   const drag = useRef({
     active: false,
     offset: new Vector3(),
@@ -399,7 +414,13 @@ export default function Furniture({ item }) {
     if (!e.ray.intersectPlane(drag.current.plane, hit)) return
     e.target.setPointerCapture(e.pointerId)
     drag.current.active = true
-    drag.current.offset.set(hit.x - item.position.x, 0, hit.z - item.position.z)
+    // Puertas/ventanas siguen el cursor directamente (para encajar en la pared bajo el mouse);
+    // el resto arrastra relativo al punto donde se agarró.
+    drag.current.offset.set(
+      isWallItem ? 0 : hit.x - item.position.x,
+      0,
+      isWallItem ? 0 : hit.z - item.position.z,
+    )
     setOrbit(false)
     document.body.style.cursor = 'grabbing'
   }
@@ -409,10 +430,23 @@ export default function Furniture({ item }) {
     e.stopPropagation()
     const hit = new Vector3()
     if (!e.ray.intersectPlane(drag.current.plane, hit)) return
+    const b = roomBounds(room)
+
+    if (isWallItem) {
+      const snapped = nearestWallSnap(room, hit.x, hit.z)
+      if (snapped) {
+        update(item.id, { position: { x: snapped.x, y: 0, z: snapped.z }, rotationY: snapped.rotationY })
+      } else {
+        update(item.id, {
+          position: { x: clamp(hit.x, b.minX, b.maxX), y: 0, z: clamp(hit.z, b.minZ, b.maxZ) },
+        })
+      }
+      return
+    }
+
     const s = item.scale
     const mx = (fw * s) / 2
     const mz = (fd * s) / 2
-    const b = roomsBounds(rooms)
     const x = clamp(snap(hit.x - drag.current.offset.x), b.minX + mx, b.maxX - mx)
     const z = clamp(snap(hit.z - drag.current.offset.z), b.minZ + mz, b.maxZ - mz)
     update(item.id, { position: { x, y: 0, z } })
@@ -432,7 +466,7 @@ export default function Furniture({ item }) {
 
   return (
     <group
-      position={[item.position.x, 0, item.position.z]}
+      position={[item.position.x, item.elevation ?? 0, item.position.z]}
       rotation={[0, item.rotationY, 0]}
       scale={item.scale}
       onPointerDown={onPointerDown}

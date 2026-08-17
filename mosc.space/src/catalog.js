@@ -48,6 +48,7 @@ export const CATALOG = [
   { type: 'planta',         name: 'Planta',        emoji: '🪴', cat: 'Deco',       color: '#3f7d4f', footprint: [0.5, 1.4, 0.5] },
   { type: 'planta_pequena', name: 'Maceta',        emoji: '🌱', cat: 'Deco',       color: '#4f8d5f', footprint: [0.3, 0.6, 0.3] },
   { type: 'puerta',         name: 'Puerta',        emoji: '🚪', cat: 'Deco',       color: '#9c6b3f', footprint: [0.9, 2.05, 0.16] },
+  { type: 'ventana',        name: 'Ventana',       emoji: '🪟', cat: 'Deco',       color: '#9aa3ad', footprint: [1.2, 1.1, 0.12], elevation: 0.95 },
 ]
 
 export const getDef = (type) => CATALOG.find((c) => c.type === type) ?? CATALOG[0]
